@@ -8,20 +8,20 @@ import { getCommunicationConfig } from '../config/communications.js';
 import { createEmailClient } from '../services/emailClient.js';
 import { notifyAdmins } from '../services/adminNotificationService.js';
 
-function signToken(user) {
-  return jwt.sign({ id: user._id, role: user.role, sessionId: user.activeSessionId }, process.env.JWT_SECRET, {
+function signToken(user, sessionId) {
+  return jwt.sign({ id: user._id, role: user.role, sessionId }, process.env.JWT_SECRET, {
     expiresIn: '1d'
   });
 }
 
-function sendUser(res, user) {
+function sendUser(res, user, sessionId, sessionExpiresAt) {
   res.json({
-    token: signToken(user),
-    user: userResponse(user)
+    token: signToken(user, sessionId),
+    user: userResponse(user, sessionExpiresAt)
   });
 }
 
-function userResponse(user) {
+function userResponse(user, sessionExpiresAt = user.activeSessionExpiresAt) {
   return {
     id: user._id,
     name: user.name,
@@ -31,7 +31,7 @@ function userResponse(user) {
     avatar: user.avatar,
     lastLoginAt: user.lastLoginAt,
     lastSeenAt: user.lastSeenAt,
-    sessionExpiresAt: user.activeSessionExpiresAt,
+    sessionExpiresAt,
     locationSharingEnabled: user.locationSharingEnabled,
     lastLocation: user.lastLocation
   };
@@ -74,17 +74,6 @@ export const updateProfileRules = [
   body('newPassword').optional({ values: 'falsy' }).isLength({ min: 8 }).withMessage('New password must be at least 8 characters')
 ];
 
-const activeSessionIdleTimeoutMs = 5 * 60 * 1000;
-
-export function hasRecentlyActiveSession(user, now = Date.now()) {
-  return Boolean(
-    user.activeSessionId &&
-    user.activeSessionExpiresAt?.getTime() > now &&
-    user.lastSeenAt &&
-    now - user.lastSeenAt.getTime() < activeSessionIdleTimeoutMs
-  );
-}
-
 export async function login(req, res, next) {
   try {
     const user = await User.findOne({ email: req.body.email.toLowerCase() }).select('+password +activeSessionId +activeSessionExpiresAt');
@@ -96,21 +85,24 @@ export async function login(req, res, next) {
       res.status(403);
       throw new Error('Account is inactive');
     }
-    if (hasRecentlyActiveSession(user)) {
-      res.status(409);
-      throw new Error('This email is already logged in. Please log out from the active session before logging in again.');
-    }
+    const now = new Date();
     const sessionId = crypto.randomBytes(32).toString('hex');
-    user.activeSessionId = sessionId;
-    user.activeSessionExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    user.lastLoginAt = new Date();
-    user.lastSeenAt = new Date();
+    const sessionExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    await User.updateOne({ _id: user._id }, { $pull: { sessions: { expiresAt: { $lte: now } } } });
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $addToSet: { sessions: { sessionId, expiresAt: sessionExpiresAt } },
+        $set: { lastLoginAt: now, lastSeenAt: now, lastIpAddress: clientIp(req), lastUserAgent: req.get('user-agent') }
+      }
+    );
+    user.lastLoginAt = now;
+    user.lastSeenAt = now;
     user.lastIpAddress = clientIp(req);
     user.lastUserAgent = req.get('user-agent');
-    await user.save();
     req.user = user;
     await writeAudit(req, 'LOGIN', 'Authentication', user);
-    sendUser(res, user);
+    sendUser(res, user, sessionId, sessionExpiresAt);
   } catch (error) {
     next(error);
   }
@@ -127,26 +119,24 @@ export async function register(req, res, next) {
       res.status(409);
       throw new Error('Email already exists');
     }
-    const user = await User.create({
-      ...req.body,
-      activeSessionId: crypto.randomBytes(32).toString('hex'),
-      activeSessionExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
-    });
+    const sessionId = crypto.randomBytes(32).toString('hex');
+    const sessionExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const user = await User.create({ ...req.body, sessions: [{ sessionId, expiresAt: sessionExpiresAt }] });
     notifyAdmins(req, 'CREATE', 'User', user).catch((error) => console.error(`Notification failed: ${error.message}`));
     res.status(201);
-    sendUser(res, user);
+    sendUser(res, user, sessionId, sessionExpiresAt);
   } catch (error) {
     next(error);
   }
 }
 
 export async function me(req, res) {
-  res.json({ user: userResponse(req.user) });
+  res.json({ user: userResponse(req.user, req.sessionExpiresAt) });
 }
 
 export async function updateProfile(req, res, next) {
   try {
-    const user = await User.findById(req.user._id).select('+password');
+    const user = await User.findById(req.user._id).select('+password +sessions');
     const name = req.body.name.trim();
     const email = req.body.email.trim().toLowerCase();
     const newPassword = String(req.body.newPassword || '');
@@ -162,6 +152,7 @@ export async function updateProfile(req, res, next) {
       }
       user.password = newPassword;
       user.passwordSetAt = new Date();
+      user.sessions = [];
       user.activeSessionId = undefined;
       user.activeSessionExpiresAt = undefined;
     }
@@ -178,7 +169,7 @@ export async function updateProfile(req, res, next) {
     await Promise.all(linkedUpdates);
 
     await writeAudit(req, 'UPDATE', 'Profile', user, { name, email, passwordChanged: Boolean(newPassword) });
-    res.json({ message: 'Profile updated successfully', user: userResponse(user) });
+    res.json({ message: 'Profile updated successfully', user: userResponse(user, req.sessionExpiresAt) });
   } catch (error) {
     next(error);
   }
@@ -202,7 +193,7 @@ export async function setPassword(req, res, next) {
   try {
     const token = crypto.createHash('sha256').update(req.body.token).digest('hex');
     const user = await User.findOne({ passwordSetupToken: token, passwordSetupExpires: { $gt: new Date() } })
-      .select('+passwordSetupToken +passwordSetupExpires');
+      .select('+passwordSetupToken +passwordSetupExpires +sessions');
     if (!user) {
       res.status(400);
       throw new Error('This invite link is invalid or has expired');
@@ -211,6 +202,7 @@ export async function setPassword(req, res, next) {
     user.passwordSetupToken = undefined;
     user.passwordSetupExpires = undefined;
     user.passwordSetAt = new Date();
+    user.sessions = [];
     user.activeSessionId = undefined;
     user.activeSessionExpiresAt = undefined;
     await user.save();
@@ -267,7 +259,7 @@ export async function resetPassword(req, res, next) {
   try {
     const token = crypto.createHash('sha256').update(req.body.token).digest('hex');
     const user = await User.findOne({ passwordResetToken: token, passwordResetExpires: { $gt: new Date() } })
-      .select('+passwordResetToken +passwordResetExpires');
+      .select('+passwordResetToken +passwordResetExpires +sessions');
     if (!user) {
       res.status(400);
       throw new Error('This password reset link is invalid or has expired');
@@ -277,6 +269,7 @@ export async function resetPassword(req, res, next) {
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
     user.passwordSetAt = new Date();
+    user.sessions = [];
     user.activeSessionId = undefined;
     user.activeSessionExpiresAt = undefined;
     await user.save();

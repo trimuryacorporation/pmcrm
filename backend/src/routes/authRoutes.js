@@ -15,8 +15,16 @@ router.post('/set-password', setPasswordRules, validate, setPassword);
 router.get('/me', protect, me);
 router.post('/logout', protect, async (req, res, next) => {
   try {
+    if (!req.authSessionId) {
+      res.status(401);
+      throw new Error('An authenticated user session is required to log out');
+    }
     const { default: User } = await import('../models/User.js');
-    await User.updateOne({ _id: req.user._id }, { $unset: { activeSessionId: 1, activeSessionExpiresAt: 1 } });
+    await User.updateOne({ _id: req.user._id }, { $pull: { sessions: { sessionId: req.authSessionId } } });
+    await User.updateOne(
+      { _id: req.user._id, activeSessionId: req.authSessionId },
+      { $unset: { activeSessionId: 1, activeSessionExpiresAt: 1 } }
+    );
     res.json({ message: 'Logged out successfully' });
   } catch (error) {
     next(error);

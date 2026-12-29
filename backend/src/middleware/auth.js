@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import ApiKey from '../models/ApiKey.js';
 import User from '../models/User.js';
+import { getValidSessionExpiry } from '../utils/userSessions.js';
 
 export async function protect(req, res, next) {
   try {
@@ -25,21 +26,20 @@ export async function protect(req, res, next) {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('-password +activeSessionId +activeSessionExpiresAt');
+    const user = await User.findById(decoded.id).select('-password +sessions +activeSessionId +activeSessionExpiresAt');
     if (!user || !user.isActive) {
       res.status(401);
       throw new Error('User not authorized');
     }
-    if (!decoded.sessionId || !user.activeSessionId || decoded.sessionId !== user.activeSessionId) {
+    const sessionExpiresAt = decoded.sessionId && getValidSessionExpiry(user, decoded.sessionId);
+    if (!sessionExpiresAt) {
       res.status(401);
-      throw new Error('Session ended because this account logged in on another device or browser.');
-    }
-    if (user.activeSessionExpiresAt && user.activeSessionExpiresAt.getTime() <= Date.now()) {
-      res.status(401);
-      throw new Error('Your login session has expired. Please log in again.');
+      throw new Error('This login session has ended. Please log in again.');
     }
 
     req.user = user;
+    req.authSessionId = decoded.sessionId;
+    req.sessionExpiresAt = sessionExpiresAt;
     next();
   } catch (error) {
     next(error);

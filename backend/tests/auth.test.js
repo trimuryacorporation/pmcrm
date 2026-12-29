@@ -1,14 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { hasRecentlyActiveSession } from '../src/controllers/authController.js';
+import { getValidSessionExpiry } from '../src/utils/userSessions.js';
 
-test('login lock only applies to sessions with recent activity', () => {
+test('multiple session tokens are independently accepted until their own expiry', () => {
   const now = Date.now();
-  const validUntil = new Date(now + 60 * 60 * 1000);
-  const activeSession = { activeSessionId: 'session', activeSessionExpiresAt: validUntil, lastSeenAt: new Date(now - 60 * 1000) };
+  const firstExpiry = new Date(now + 60 * 60 * 1000);
+  const secondExpiry = new Date(now + 2 * 60 * 60 * 1000);
+  const user = {
+    sessions: [
+      { sessionId: 'browser-one', expiresAt: firstExpiry },
+      { sessionId: 'browser-two', expiresAt: secondExpiry }
+    ]
+  };
 
-  assert.equal(hasRecentlyActiveSession(activeSession, now), true);
-  assert.equal(hasRecentlyActiveSession({ ...activeSession, lastSeenAt: new Date(now - 6 * 60 * 1000) }, now), false);
-  assert.equal(hasRecentlyActiveSession({ ...activeSession, activeSessionExpiresAt: new Date(now - 1) }, now), false);
-  assert.equal(hasRecentlyActiveSession({ ...activeSession, lastSeenAt: undefined }, now), false);
+  assert.equal(getValidSessionExpiry(user, 'browser-one', now).getTime(), firstExpiry.getTime());
+  assert.equal(getValidSessionExpiry(user, 'browser-two', now).getTime(), secondExpiry.getTime());
+  assert.equal(getValidSessionExpiry(user, 'unknown-browser', now), null);
+  assert.equal(getValidSessionExpiry({ sessions: [{ sessionId: 'expired', expiresAt: new Date(now - 1) }] }, 'expired', now), null);
+});
+
+test('legacy single-session tokens remain valid through their original expiry', () => {
+  const now = Date.now();
+  const expiry = new Date(now + 60 * 60 * 1000);
+  const user = { activeSessionId: 'legacy-browser', activeSessionExpiresAt: expiry };
+
+  assert.equal(getValidSessionExpiry(user, 'legacy-browser', now).getTime(), expiry.getTime());
+  assert.equal(getValidSessionExpiry(user, 'legacy-browser', expiry.getTime()), null);
 });
