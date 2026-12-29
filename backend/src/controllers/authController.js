@@ -74,6 +74,17 @@ export const updateProfileRules = [
   body('newPassword').optional({ values: 'falsy' }).isLength({ min: 8 }).withMessage('New password must be at least 8 characters')
 ];
 
+const activeSessionIdleTimeoutMs = 5 * 60 * 1000;
+
+export function hasRecentlyActiveSession(user, now = Date.now()) {
+  return Boolean(
+    user.activeSessionId &&
+    user.activeSessionExpiresAt?.getTime() > now &&
+    user.lastSeenAt &&
+    now - user.lastSeenAt.getTime() < activeSessionIdleTimeoutMs
+  );
+}
+
 export async function login(req, res, next) {
   try {
     const user = await User.findOne({ email: req.body.email.toLowerCase() }).select('+password +activeSessionId +activeSessionExpiresAt');
@@ -85,7 +96,7 @@ export async function login(req, res, next) {
       res.status(403);
       throw new Error('Account is inactive');
     }
-    if (user.activeSessionId && user.activeSessionExpiresAt && user.activeSessionExpiresAt.getTime() > Date.now()) {
+    if (hasRecentlyActiveSession(user)) {
       res.status(409);
       throw new Error('This email is already logged in. Please log out from the active session before logging in again.');
     }
