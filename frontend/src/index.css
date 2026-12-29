@@ -47,6 +47,42 @@ body {
   background: #818cf8;
 }
 
+.workspace-loading-bar {
+  animation: workspace-loading-bounce 950ms ease-in-out infinite;
+  transform-origin: center;
+}
+
+.workspace-loading-progress {
+  animation: workspace-loading-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes workspace-loading-bounce {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scaleY(0.45);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes workspace-loading-sweep {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-loading-bar,
+  .workspace-loading-progress {
+    animation: none;
+  }
+}
+
 @layer components {
   .card {
     @apply rounded-lg border border-slate-200 bg-white shadow-soft;
