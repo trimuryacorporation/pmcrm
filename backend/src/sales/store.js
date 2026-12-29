@@ -11,7 +11,7 @@ export async function listFilter(req,resource) {
   const clauses=[await scope(req,resource)];
   const config=resources[resource];
   if(req.query.q){const fields=config.fields.filter(f=>['text','email','textarea'].includes(f.type)).map(f=>f.key);fields.push('recordId');clauses.push({$or:fields.map(key=>({[key]:{$regex:escapeRegex(String(req.query.q).slice(0,200)),$options:'i'}}))});}
-  for(const key of ['company','lead','deal','assignedTo','user','status','stage','priority','serviceCategory','industry','type','documentType','leadSource','currency']) {
+  for(const key of ['company','lead','deal','assignedTo','user','status','stage','priority','serviceCategory','industry','type','documentType','leadSource','currency','clientCategory','connectionStatus','replyStatus']) {
     const value=req.query[key];
     if(value && config.fields.some(f=>f.key===key)){if(typeof value!=='string')fail('Invalid filter');clauses.push({[key]:value});}
   }

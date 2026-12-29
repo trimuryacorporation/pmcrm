@@ -19,6 +19,7 @@ export default function AppLayout() {
   const [searching, setSearching] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [salesMetadata, setSalesMetadata] = useState(null);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -27,13 +28,29 @@ export default function AppLayout() {
   useEffect(() => {
     if (!canViewSales) return;
     let current = true;
-    salesApi('/metadata').then(data => { if (current) setSalesPermissions(data.pages); }).catch(() => { if (current) setSalesPermissions({}); });
+    salesApi('/metadata').then(data => { if (current) { setSalesPermissions(data.pages); setSalesMetadata(data); } }).catch(() => { if (current) { setSalesPermissions({}); setSalesMetadata(null); } });
     return () => { current = false; };
   }, [canViewSales, user?._id, pathname]);
+  useEffect(()=>{
+    const updateCategories=(event)=>{
+      setSalesMetadata(current=>current?{...current,settings:{...(current.settings || {}),clientCategories:event.detail || []}}:current);
+    };
+    window.addEventListener('sales-client-categories-changed',updateCategories);
+    return ()=>window.removeEventListener('sales-client-categories-changed',updateCategories);
+  },[]);
   const salesAdministrationItems=(salesSections.find(group=>group.label==='Administration')?.items || [])
     .filter(({slug})=>salesPermissions?.[slug]?.view)
     .map(({slug,label,icon})=>({label,path:slug==='permissions'?'/access-control':`/sales/${slug}`,icon}));
-  const visibleSalesSections = salesSections.filter(group=>!['Administration','Lead Management'].includes(group.label)).map(group => ({ ...group, items: group.items.filter(({ slug }) => slug !== 'dashboard' && salesPermissions?.[slug]?.view) })).filter(group => group.items.length);
+  const linkedInCategories=[...new Set(['AI','Website Design','HR Recruiter','Other',...(salesMetadata?.settings?.clientCategories || [])])].filter(Boolean);
+  const visibleSalesSections = salesSections
+    .filter(group=>!['Administration','Lead Management'].includes(group.label))
+    .map(group=>({
+      ...group,
+      items:group.items
+        .map(item=>item.slug==='linkedin-outreach'?{...item,label:'LinkedIn Prospect'}:item)
+        .filter(({slug})=>slug!== 'dashboard' && salesPermissions?.[slug]?.view)
+    }))
+    .filter(group=>group.items.length);
 
 
   function toggleDesktopSidebar() {
@@ -143,10 +160,24 @@ export default function AppLayout() {
           <div id="sales-navigation" className="space-y-3">
             {visibleSalesSections.map((group) => <div key={group.label}>
               <p className="px-3 pb-1.5 pt-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">{group.label}</p>
-              <div className="space-y-1">{group.items.map(({ slug, label, icon: Icon }) => <NavLink key={slug} to={slug==='permissions'?'/access-control':`/sales/${slug}`} onClick={() => setOpen(false)} className={({ isActive }) => `flex items-start gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-white text-slate-950' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}>
-                <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{label}</span>
-              </NavLink>)}</div>
+              <div className="space-y-1">{group.items.map(({ slug, label, icon: Icon }) => <div key={slug}>
+                <NavLink to={slug==='permissions'?'/access-control':`/sales/${slug}`} onClick={() => setOpen(false)} className={({ isActive }) => `flex items-start gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-white text-slate-950' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}>
+                  <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </NavLink>
+                {slug==='linkedin-outreach' && linkedInCategories.length>0 && <div className="ml-7 mt-1 space-y-1 border-l border-white/10 pl-2">
+                  {linkedInCategories.map(category=>(
+                    <NavLink
+                      key={category}
+                      to={`/sales/linkedin-outreach?clientCategory=${encodeURIComponent(category)}`}
+                      onClick={()=>setOpen(false)}
+                      className={({isActive})=>`block rounded-lg px-2 py-1.5 text-xs font-medium transition ${isActive?'bg-white/90 text-slate-950':'text-slate-400 hover:bg-white/10 hover:text-white'}`}
+                    >
+                      {category}
+                    </NavLink>
+                  ))}
+                </div>}
+              </div>)}</div>
             </div>)}
           </div>
         </div>}

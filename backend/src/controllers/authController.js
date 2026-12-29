@@ -9,8 +9,8 @@ import { createEmailClient } from '../services/emailClient.js';
 import { notifyAdmins } from '../services/adminNotificationService.js';
 
 function signToken(user) {
-  return jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d'
+  return jwt.sign({ id: user._id, role: user.role, sessionId: user.activeSessionId }, process.env.JWT_SECRET, {
+    expiresIn: '1d'
   });
 }
 
@@ -31,6 +31,7 @@ function userResponse(user) {
     avatar: user.avatar,
     lastLoginAt: user.lastLoginAt,
     lastSeenAt: user.lastSeenAt,
+    sessionExpiresAt: user.activeSessionExpiresAt,
     locationSharingEnabled: user.locationSharingEnabled,
     lastLocation: user.lastLocation
   };
@@ -75,7 +76,7 @@ export const updateProfileRules = [
 
 export async function login(req, res, next) {
   try {
-    const user = await User.findOne({ email: req.body.email.toLowerCase() }).select('+password');
+    const user = await User.findOne({ email: req.body.email.toLowerCase() }).select('+password +activeSessionId +activeSessionExpiresAt');
     if (!user || !(await user.matchPassword(req.body.password))) {
       res.status(401);
       throw new Error('Invalid email or password');
@@ -84,6 +85,13 @@ export async function login(req, res, next) {
       res.status(403);
       throw new Error('Account is inactive');
     }
+    if (user.activeSessionId && user.activeSessionExpiresAt && user.activeSessionExpiresAt.getTime() > Date.now()) {
+      res.status(409);
+      throw new Error('This email is already logged in. Please log out from the active session before logging in again.');
+    }
+    const sessionId = crypto.randomBytes(32).toString('hex');
+    user.activeSessionId = sessionId;
+    user.activeSessionExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
     user.lastLoginAt = new Date();
     user.lastSeenAt = new Date();
     user.lastIpAddress = clientIp(req);
@@ -108,7 +116,11 @@ export async function register(req, res, next) {
       res.status(409);
       throw new Error('Email already exists');
     }
-    const user = await User.create(req.body);
+    const user = await User.create({
+      ...req.body,
+      activeSessionId: crypto.randomBytes(32).toString('hex'),
+      activeSessionExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
+    });
     notifyAdmins(req, 'CREATE', 'User', user).catch((error) => console.error(`Notification failed: ${error.message}`));
     res.status(201);
     sendUser(res, user);
@@ -118,7 +130,7 @@ export async function register(req, res, next) {
 }
 
 export async function me(req, res) {
-  res.json({ user: req.user });
+  res.json({ user: userResponse(req.user) });
 }
 
 export async function updateProfile(req, res, next) {
@@ -139,6 +151,8 @@ export async function updateProfile(req, res, next) {
       }
       user.password = newPassword;
       user.passwordSetAt = new Date();
+      user.activeSessionId = undefined;
+      user.activeSessionExpiresAt = undefined;
     }
 
     user.name = name;
@@ -186,6 +200,8 @@ export async function setPassword(req, res, next) {
     user.passwordSetupToken = undefined;
     user.passwordSetupExpires = undefined;
     user.passwordSetAt = new Date();
+    user.activeSessionId = undefined;
+    user.activeSessionExpiresAt = undefined;
     await user.save();
     res.json({ message: 'Password set successfully. You can now sign in.', email: user.email, role: user.role });
   } catch (error) {
@@ -250,6 +266,8 @@ export async function resetPassword(req, res, next) {
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
     user.passwordSetAt = new Date();
+    user.activeSessionId = undefined;
+    user.activeSessionExpiresAt = undefined;
     await user.save();
     res.json({ message: 'Password reset successfully. You can now sign in.' });
   } catch (error) {

@@ -29,8 +29,8 @@ import {
   UserCog,
   UsersRound,
 } from 'lucide-react';
-import { navigation, resources, pageResources, salesAccessModules, salesAccessActions } from '../../../backend/src/sales/config.js';
-export { resources, pageResources, salesAccessModules, salesAccessActions };
+import { navigation, resources, pageResources, salesAccessModules, salesAccessActions, linkedinClientCategories } from '../../../backend/src/sales/config.js';
+export { resources, pageResources, salesAccessModules, salesAccessActions, linkedinClientCategories };
 export const salesRoles = ['super_admin', 'admin', 'employee'];
 const icons=[BarChart3,Building2,Mail,FileText,Target,Settings];
 const pageIcons = {

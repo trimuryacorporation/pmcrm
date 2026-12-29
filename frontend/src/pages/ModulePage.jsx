@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Plus, RefreshCw, Search, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -23,13 +23,15 @@ export default function ModulePage({ module }) {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, pages: 1 });
   const [exporting, setExporting] = useState(false);
+  const [bulkImporting, setBulkImporting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [searchParams] = useSearchParams();
   const languageFilter = searchParams.get('language');
   const statusFilter = searchParams.get('status');
   const effectiveStatus = status || statusFilter || '';
   const directoryModule = ['candidates', 'vendors', 'freelancers'].includes(module);
-  const pageSize = directoryModule ? 100 : 50;
+  const paginatedModule = ['candidates', 'vendors', 'freelancers', 'employees'].includes(module);
+  const pageSize = module === 'employees' ? 50 : (directoryModule ? 100 : 50);
   const statusOptions = config.fields.find(([name]) => name === 'status')?.[3] || [];
   const { user } = useAuth();
   const vendorManagedModules = [];
@@ -114,6 +116,39 @@ export default function ModulePage({ module }) {
     }
   }
 
+  function downloadEmployeeTemplate() {
+    const csv = [
+      'Employee ID,Name,Email,Phone,Department,Designation,Joining Date,Current Workload,Status',
+      'EMP001,John Doe,john@example.com,+91 9876543210,Operations,Executive,2026-12-17,25,Active'
+    ].join('\n');
+    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'employees-bulk-import-template.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function bulkImportEmployees(file) {
+    if (!file) return;
+    setBulkImporting(true);
+    try {
+      const result = await endpoints.bulkImportEmployees(file);
+      if (result.rejected) {
+        toast.error(`${result.created} employees added; ${result.rejected} rejected`);
+      } else {
+        toast.success(`${result.created} employees added successfully`);
+      }
+      await load();
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBulkImporting(false);
+    }
+  }
+
   async function save(payload) {
     try {
       const body = { ...payload };
@@ -187,6 +222,25 @@ export default function ModulePage({ module }) {
               <Download className="h-4 w-4" />
               {exporting ? 'Preparing...' : 'Download Excel'}
             </button>
+            {module === 'employees' && can('create') && <button type="button" className="btn-secondary" onClick={downloadEmployeeTemplate}>
+              <Download className="h-4 w-4" />
+              Download Template
+            </button>}
+            {module === 'employees' && can('create') && <label className={`btn-secondary cursor-pointer ${bulkImporting ? 'pointer-events-none opacity-60' : ''}`}>
+              <Upload className="h-4 w-4" />
+              {bulkImporting ? 'Adding...' : 'Bulk Add'}
+              <input
+                type="file"
+                accept=".csv,.xlsx"
+                className="hidden"
+                disabled={bulkImporting}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  bulkImportEmployees(file);
+                }}
+              />
+            </label>}
             {can('create') && <button className="btn-primary" onClick={() => setEditing({})}>
               <Plus className="h-4 w-4" />
               Add {config.singular}
@@ -211,7 +265,7 @@ export default function ModulePage({ module }) {
 
       </div>}
       {!rows ? <Loading label={`Loading ${config.title.toLowerCase()}...`} /> : <DataTable rows={rows} columns={visibleColumns} basePath={`/${module}`} onEdit={can('edit') ? setEditing : undefined} onDelete={can('delete') ? setDeleting : undefined} onInvite={can('create') && ['candidates', 'employees', 'vendors', 'freelancers'].includes(module) ? invite : undefined} onWhatsApp={can('create') && ['candidates', 'vendors', 'freelancers'].includes(module) ? openWhatsApp : undefined} invitingId={invitingId} />}
-      {directoryModule && pagination.total > 0 && <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {paginatedModule && pagination.total > 0 && <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-slate-500">Showing {Math.min((page - 1) * pageSize + 1, pagination.total)}-{Math.min(page * pageSize, pagination.total)} of {pagination.total} records</p>
         <div className="flex items-center gap-2">
           <button className="btn-secondary" disabled={page === 1} onClick={() => setPage((current) => current - 1)}><ChevronLeft className="h-4 w-4" /> Previous</button>

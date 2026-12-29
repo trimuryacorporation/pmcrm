@@ -14,9 +14,10 @@ import { createCrudController } from '../controllers/crudController.js';
 import { createAllocation, sendAllocationEmail } from '../controllers/allocationController.js';
 import { notifyProjectCreated } from '../services/projectNotificationService.js';
 import { inviteCandidate, inviteEmployee, inviteFreelancer, inviteVendor } from '../services/employeeInviteService.js';
-import { ensureUniquePersonContact } from '../services/personContactService.js';
 import { applicationRules, getMyProjectApplication, listProjectApplications, submitProjectApplication } from '../controllers/projectApplicationController.js';
 import { deleteR2Object } from '../config/r2.js';
+import { upload } from '../middleware/upload.js';
+import { ensureUniquePersonContact } from '../services/personContactService.js';
 
 const adminRoles = ['super_admin', 'admin'];
 const employeeManagers = [...adminRoles, 'employee'];
@@ -259,6 +260,132 @@ export const employeeRoutes = routerFor('employees', createCrudController(Employ
   body('name').notEmpty(),
   body('email').isEmail().withMessage('A valid email is required to invite the employee')
 ], { readRoles: ['super_admin', 'admin', 'employee'], writeRoles: employeeManagers });
+employeeRoutes.post('/bulk-import', authorizeResource('employees', 'create', ...employeeManagers), upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) {
+      res.status(400);
+      throw new Error('Select a CSV or Excel file');
+    }
+    const ext = req.file.originalname.toLowerCase().split('.').pop();
+    if (!['csv', 'xlsx'].includes(ext)) {
+      res.status(400);
+      throw new Error('Only CSV and XLSX files are supported');
+    }
+    const { default: ExcelJS } = await import('exceljs');
+    const workbook = new ExcelJS.Workbook();
+    ext === 'csv'
+      ? await workbook.csv.read(req.file.buffer)
+      : await workbook.xlsx.read(req.file.buffer);
+    const sheet = workbook.worksheets[0];
+    if (!sheet) {
+      res.status(400);
+      throw new Error('The selected spreadsheet is empty');
+    }
+    const normalize = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const aliases = {
+      employeeId: ['employeeid', 'employee', 'id', 'staffid'],
+      name: ['name', 'employeename', 'fullname'],
+      email: ['email', 'emailaddress', 'emailid'],
+      phone: ['phone', 'phonenumber', 'mobile', 'mobileno'],
+      department: ['department', 'dept'],
+      designation: ['designation', 'jobtitle', 'role'],
+      joiningDate: ['joiningdate', 'joindate', 'dateofjoining'],
+      currentWorkload: ['currentworkload', 'workload'],
+      status: ['status', 'employeestatus']
+    };
+    const header = sheet.getRow(1).values.slice(1).map((value) => normalize(value));
+    const columns = {};
+    header.forEach((key, index) => {
+      for (const [field, names] of Object.entries(aliases)) {
+        if (names.includes(key) && !columns[field]) columns[field] = index + 1;
+      }
+    });
+    if (!columns.employeeId || !columns.name || !columns.email) {
+      res.status(400);
+      throw new Error('Required headers: Employee ID, Name and Email');
+    }
+    const text = (row, column) => {
+      if (!column) return '';
+      const value = row.getCell(column).value;
+      if (value instanceof Date) return value.toISOString().slice(0, 10);
+      if (value && typeof value === 'object' && typeof value.text === 'string') return value.text.trim();
+      if (value && typeof value === 'object' && typeof value.result !== 'undefined') return String(value.result ?? '').trim();
+      return String(value ?? '').trim();
+    };
+    const seenIds = new Set();
+    const seenEmails = new Set();
+    const created = [];
+    const rejected = [];
+    for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber += 1) {
+      const row = sheet.getRow(rowNumber);
+      const employeeId = text(row, columns.employeeId);
+      const name = text(row, columns.name);
+      const email = text(row, columns.email).toLowerCase();
+      if (!employeeId && !name && !email) continue;
+      const status = text(row, columns.status) || 'Active';
+      const workload = text(row, columns.currentWorkload);
+      const joiningDate = text(row, columns.joiningDate);
+      let parsedJoiningDate;
+      if (joiningDate) {
+        parsedJoiningDate = new Date(joiningDate);
+        if (Number.isNaN(parsedJoiningDate.getTime())) parsedJoiningDate = undefined;
+      }
+      const workloadNumber = workload === '' ? 0 : Number(workload);
+      const errors = [];
+      if (!employeeId) errors.push('Employee ID is required');
+      if (!name) errors.push('Name is required');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('Valid email is required');
+      if (!['Active', 'Inactive'].includes(status)) errors.push('Status must be Active or Inactive');
+      if (!Number.isFinite(workloadNumber) || workloadNumber < 0 || workloadNumber > 100) errors.push('Workload must be between 0 and 100');
+      if (joiningDate && !parsedJoiningDate) errors.push('Joining date is invalid');
+      if (seenIds.has(employeeId)) errors.push('Duplicate Employee ID in file');
+      if (seenEmails.has(email)) errors.push('Duplicate email in file');
+      if (employeeId) seenIds.add(employeeId);
+      if (email) seenEmails.add(email);
+      if (!errors.length) {
+        const existingId = await Employee.findOne({ employeeId }).select('_id');
+        if (existingId) errors.push('Employee ID already exists');
+        if (email) {
+          const existingEmail = await Employee.findOne({ email: new RegExp(`^${email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).select('_id');
+          if (existingEmail) errors.push('Email already exists');
+          const existingUser = await User.findOne({ email: new RegExp(`^${email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).select('_id');
+          if (existingUser) errors.push('A login account already exists for this email');
+        }
+      }
+      if (!errors.length && email) {
+        try {
+          await ensureUniquePersonContact({ type: 'Employee', data: { email }, id: null });
+        } catch (error) {
+          errors.push(error.message);
+        }
+      }
+      if (errors.length) {
+        rejected.push({ row: rowNumber, employeeId, name, email, message: errors.join('; ') });
+        continue;
+      }
+      try {
+        const employee = await Employee.create({
+          employeeId,
+          name,
+          email,
+          phone: text(row, columns.phone),
+          department: text(row, columns.department),
+          designation: text(row, columns.designation),
+          ...(parsedJoiningDate ? { joiningDate: parsedJoiningDate } : {}),
+          currentWorkload: workloadNumber,
+          status
+        });
+        created.push(employee);
+        setImmediate(() => inviteEmployee(employee).catch((error) => console.error(`Bulk employee invite failed: ${error.message}`)));
+      } catch (error) {
+        rejected.push({ row: rowNumber, employeeId, name, email, message: error.message });
+      }
+    }
+    res.json({ created: created.length, rejected: rejected.length, results: rejected });
+  } catch (error) {
+    next(error);
+  }
+});
 employeeRoutes.post('/:id/invite', authorize(...employeeManagers), async (req, res, next) => {
   try {
     const filter = { _id: req.params.id };

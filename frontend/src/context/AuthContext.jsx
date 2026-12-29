@@ -21,11 +21,24 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!user) return undefined;
-    const ping = () => api('/activity/heartbeat', { method: 'POST' }).catch(() => {});
+    const ping = () => api('/activity/heartbeat', { method: 'POST' }).catch((error) => {
+      if (error.status === 401) logout();
+    });
     ping();
     const timer = window.setInterval(ping, 60000);
     return () => window.clearInterval(timer);
   }, [user?.id, user?._id]);
+
+  useEffect(() => {
+    if (!user?.sessionExpiresAt) return undefined;
+    const remaining = new Date(user.sessionExpiresAt).getTime() - Date.now();
+    if (remaining <= 0) {
+      logout();
+      return undefined;
+    }
+    const timer = window.setTimeout(logout, remaining);
+    return () => window.clearTimeout(timer);
+  }, [user?.sessionExpiresAt]);
 
   useEffect(() => {
     if (!user || !navigator.geolocation) return undefined;
@@ -59,9 +72,11 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
-    localStorage.removeItem('trimurya_token');
-    localStorage.removeItem('trimurya_user');
-    setUser(null);
+    api('/auth/logout', { method: 'POST' }).catch(() => {}).finally(() => {
+      localStorage.removeItem('trimurya_token');
+      localStorage.removeItem('trimurya_user');
+      setUser(null);
+    });
   }
 
   function updateUser(changes) {

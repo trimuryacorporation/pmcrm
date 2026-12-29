@@ -1,10 +1,9 @@
-import { Check, ChevronLeft, ChevronRight, LayoutDashboard, Pencil, Search, ShieldCheck, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutDashboard, Pencil, Search } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import Loading from '../components/Loading.jsx';
 import PageHeader from '../components/PageHeader.jsx';
-import { salesAccessModules, salesAccessActions, salesRoles } from '../data/sales.js';
-import { navItems } from '../data/modules.js';
+import { salesAccessModules, salesAccessActions } from '../data/sales.js';
 import { endpoints } from '../utils/api.js';
 
 const roles = [
@@ -33,7 +32,7 @@ export default function AccessControl() {
   const [loginFilter, setLoginFilter] = useState('');
   const [permissionFilter, setPermissionFilter] = useState('');
   const [editing, setEditing] = useState(null);
-  const [accessPanels, setAccessPanels] = useState({matrix:true,partner:false});
+  const [partnerAccessOpen, setPartnerAccessOpen] = useState(false);
   const [userPage,setUserPage]=useState(1);
   const [newRole, setNewRole] = useState('');
   const [busy, setBusy] = useState(false);
@@ -106,28 +105,17 @@ export default function AccessControl() {
   }
 
   if (!users) return <Loading label="Loading access control..." />;
-  const modules = [...navItems.filter((item) => item.path !== '/access-control'),...salesAccessModules.map(module=>({label:module.label,path:'/sales/'+module.page,roles:module.page==='permissions'?['super_admin']:salesRoles}))];
-
   return <>
     <PageHeader title="Roles & Permissions">Manage CRM and Sales access, roles, and user permissions in one place.</PageHeader>
 
-    <div role="group" aria-label="Access information" className="mb-6 grid gap-3 sm:grid-cols-2">
-      <button id="role-matrix-tab" type="button" aria-expanded={accessPanels.matrix} aria-controls="role-access-panel" onClick={()=>setAccessPanels(current=>({...current,matrix:!current.matrix}))} className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${accessPanels.matrix?'border-indigo-300 bg-indigo-50 text-indigo-900 shadow-sm':'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:bg-slate-50'}`}>
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-white shadow-sm"><ShieldCheck className="h-5 w-5 text-indigo-600"/></span>
-        <span><span className="block font-bold">Role access matrix</span><span className="mt-1 block text-xs font-normal text-slate-500">See module access for each role</span></span>
-      </button>
-      <button id="partner-access-tab" type="button" aria-expanded={accessPanels.partner} aria-controls="partner-access-panel" onClick={()=>setAccessPanels(current=>({...current,partner:!current.partner}))} className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${accessPanels.partner?'border-indigo-300 bg-indigo-50 text-indigo-900 shadow-sm':'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:bg-slate-50'}`}>
+    <div className="mb-6">
+      <button id="partner-access-tab" type="button" aria-expanded={partnerAccessOpen} aria-controls="partner-access-panel" onClick={()=>setPartnerAccessOpen(current=>!current)} className={`flex w-full items-center gap-3 rounded-xl border p-4 text-left transition sm:max-w-xl ${partnerAccessOpen?'border-indigo-300 bg-indigo-50 text-indigo-900 shadow-sm':'border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:bg-slate-50'}`}>
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-white shadow-sm"><LayoutDashboard className="h-5 w-5 text-indigo-600"/></span>
         <span><span className="block font-bold">Partner dashboard access</span><span className="mt-1 block text-xs font-normal text-slate-500">Review vendor, freelancer and candidate access</span></span>
       </button>
     </div>
 
-    <section id="role-access-panel" aria-labelledby="role-matrix-tab" hidden={!accessPanels.matrix} className="card overflow-hidden">
-      <div className="border-b border-slate-200 bg-slate-50 p-5"><div className="flex items-center gap-2 font-bold text-slate-950"><ShieldCheck className="h-5 w-5 text-indigo-600" />Role access matrix</div><p className="mt-1 text-sm text-slate-500">A check means that role can see and use the module. Backend API access is protected by the same role rules.</p></div>
-      <div className="overflow-x-auto"><table className="min-w-full text-sm"><thead className="bg-white"><tr><th className="sticky left-0 z-10 bg-white px-5 py-3 text-left font-semibold text-slate-600">Module</th>{roles.map(([, label]) => <th key={label} className="px-4 py-3 text-center font-semibold text-slate-600">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{modules.map((module) => <tr key={module.path}><td className="sticky left-0 bg-white px-5 py-3 font-semibold text-slate-800">{module.label}<span className="ml-2 font-mono text-xs font-normal text-slate-400">{module.path}</span></td>{roles.map(([role]) => <td key={role} className="px-4 py-3 text-center">{module.roles?.includes(role) ? <Check className="mx-auto h-4 w-4 text-emerald-600" /> : <X className="mx-auto h-4 w-4 text-slate-300" />}</td>)}</tr>)}</tbody></table></div>
-    </section>
-
-    <section id="partner-access-panel" aria-labelledby="partner-access-tab" hidden={!accessPanels.partner} className="card overflow-hidden">
+    <section id="partner-access-panel" aria-labelledby="partner-access-tab" hidden={!partnerAccessOpen} className="card overflow-hidden">
       <div className="border-b border-slate-200 bg-slate-50 p-5"><div className="font-bold text-slate-950">Partner dashboard access</div><p className="mt-1 text-sm text-slate-500">Vendor, Freelancer and Candidate dashboards are limited to their own assigned work. They cannot view other teams&apos; projects, people, payments or organisation-wide resource data.</p></div>
       <div className="overflow-x-auto"><table className="min-w-full text-sm"><thead className="bg-white"><tr><th className="px-5 py-3 text-left font-semibold text-slate-600">Role</th><th className="px-5 py-3 text-left font-semibold text-slate-600">Can assess</th><th className="px-5 py-3 text-left font-semibold text-slate-600">Can view on dashboard</th></tr></thead><tbody className="divide-y divide-slate-100">{dashboardRoleAccess.map(([role, scope, views]) => <tr key={role}><td className="px-5 py-3 font-semibold text-slate-800">{role}</td><td className="px-5 py-3 text-slate-700">{scope}</td><td className="px-5 py-3 text-slate-700">{views}</td></tr>)}</tbody></table></div>
     </section>

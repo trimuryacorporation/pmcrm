@@ -94,6 +94,11 @@ export const endpoints = {
   resetPassword: (token, password) => api('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) }),
   onboard: (body) => api('/auth/onboard', { method: 'POST', body: JSON.stringify(body) }),
   inviteEmployee: (id) => api(`/employees/${id}/invite`, { method: 'POST' }),
+  bulkImportEmployees: (file) => {
+    const body = new FormData();
+    body.append('file', file);
+    return api('/employees/bulk-import', { method: 'POST', body });
+  },
   sendAllocationEmail: (id) => api(`/allocations/${id}/send-email`, { method: 'POST' }),
   invitePerson: (resource, id) => api(`/${resource}/${id}/invite`, { method: 'POST' }),
   applyToProject: (projectId, answers) => api(`/projects/${projectId}/applications`, { method: 'POST', body: JSON.stringify({ answers }) }),

@@ -33,6 +33,8 @@ const userSchema = new mongoose.Schema(
     passwordSetupExpires: { type: Date, select: false },
     passwordResetToken: { type: String, select: false },
     passwordResetExpires: { type: Date, select: false },
+    activeSessionId: { type: String, select: false },
+    activeSessionExpiresAt: { type: Date, select: false },
     passwordSetAt: Date,
     avatar: String,
     salesEmailPreferences: {

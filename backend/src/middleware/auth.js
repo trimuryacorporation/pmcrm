@@ -25,10 +25,18 @@ export async function protect(req, res, next) {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('-password');
+    const user = await User.findById(decoded.id).select('-password +activeSessionId +activeSessionExpiresAt');
     if (!user || !user.isActive) {
       res.status(401);
       throw new Error('User not authorized');
+    }
+    if (!decoded.sessionId || !user.activeSessionId || decoded.sessionId !== user.activeSessionId) {
+      res.status(401);
+      throw new Error('Session ended because this account logged in on another device or browser.');
+    }
+    if (user.activeSessionExpiresAt && user.activeSessionExpiresAt.getTime() <= Date.now()) {
+      res.status(401);
+      throw new Error('Your login session has expired. Please log in again.');
     }
 
     req.user = user;

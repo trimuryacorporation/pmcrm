@@ -90,7 +90,7 @@ export async function validatePayload(req,resource,body,existing,session,options
           for(const [action,enabled] of Object.entries(grant))if(!actions.includes(action)||typeof enabled!=='boolean')fail('Permissions must contain boolean actions');
         }
       }
-      if(['leadStatuses','dealStages','leadSources','serviceCategories'].includes(key)&&(!Array.isArray(value)||value.some(v=>typeof v!=='string'||!v.trim()||v.length>100)))fail(field.label+' must be a list of strings');
+      if(['leadStatuses','dealStages','leadSources','serviceCategories','clientCategories'].includes(key)&&(!Array.isArray(value)||value.some(v=>typeof v!=='string'||!v.trim()||v.length>100)))fail(field.label+' must be a list of strings');
       if(resource==='settings' && /password|secret|token|credential/i.test(JSON.stringify(value)))fail('Store integration secrets in the secure existing configuration or environment');
       if(resource==='settings'&&['followupRules','notificationPreferences','approvalWorkflows'].includes(key)) {
         if(!value || Array.isArray(value) || typeof value!=='object')fail(field.label+' must be an object');
@@ -109,7 +109,7 @@ export async function validatePayload(req,resource,body,existing,session,options
       if(field.type==='url'){let url;try{url=new URL(value);}catch{fail(field.label+' must be a valid URL');}if(!['https:','http:'].includes(url.protocol))fail('Only HTTP(S) URLs are allowed');}
       if(field.type==='email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))fail(field.label+' must be a valid email');
       if(field.type==='select') {
-        const extra=key==='status' && resource==='leads'?settings?.leadStatuses:key==='stage'?settings?.dealStages:key==='serviceCategory'&&resource!=='pricing'?settings?.serviceCategories:[];
+        const extra=key==='status' && resource==='leads'?settings?.leadStatuses:key==='stage'?settings?.dealStages:key==='serviceCategory'&&resource!=='pricing'?settings?.serviceCategories:key==='clientCategory'?settings?.clientCategories:[];
         if(![...(field.options || []),...(extra || [])].includes(value))fail(field.label+' contains an unsupported value');
       }
       if(['cc','bcc'].includes(key) && value.split(',').some(v=>!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())))fail('Invalid email address list');

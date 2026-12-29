@@ -42,7 +42,13 @@ before(async()=>{
   [manager,bda,other]=await User.create([{name:'Test Manager',email:'manager@sales.test',password:'test-password',role:'admin'},{name:'Test BDA',email:'bda@sales.test',password:'test-password',role:'employee'},{name:'Other BDA',email:'other@sales.test',password:'test-password',role:'employee'}]);
   employee=await Employee.create({employeeId:'TEST-PM',name:'Test Project Manager'});
   superAdmin=await User.create({name:'Access Administrator',email:'access-admin@sales.test',password:'test-password',role:'super_admin'});
-  tokens=Object.fromEntries([manager,bda,other,superAdmin].map(user=>[String(user._id),jwt.sign({id:user._id},process.env.JWT_SECRET)]));
+  const fixtureUsers=[manager,bda,other,superAdmin];
+  await Promise.all(fixtureUsers.map(async(user,index)=>{
+    user.activeSessionId='sales-test-session-'+index;
+    user.activeSessionExpiresAt=new Date(Date.now()+24*60*60*1000);
+    await user.save();
+  }));
+  tokens=Object.fromEntries(fixtureUsers.map((user,index)=>[String(user._id),jwt.sign({id:user._id,sessionId:'sales-test-session-'+index},process.env.JWT_SECRET)]));
   const app=express();app.use(express.json());app.use('/api/sales',routes);app.use('/api/administrators',adminRoutes);app.get('/dashboard',protect,dashboardController);app.use(errorHandler);
   server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));base='http://127.0.0.1:'+server.address().port+'/api/sales';
 });
