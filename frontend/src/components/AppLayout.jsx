@@ -1,4 +1,4 @@
-import { Bell, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, UserRound, X } from 'lucide-react';
+import { Bell, ChartColumn, ChevronDown, LogOut, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, UserRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import BrandLogo from './BrandLogo.jsx';
@@ -13,6 +13,7 @@ const permissionKeyForPath = { '/projects': 'projects', '/clients': 'clients', '
 export default function AppLayout() {
   const [open, setOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(() => localStorage.getItem('trimurya_sidebar_open') !== 'false');
+  const [collapsedSections, setCollapsedSections] = useState({});
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -22,8 +23,9 @@ export default function AppLayout() {
   const [salesMetadata, setSalesMetadata] = useState(null);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const canViewSales = salesRoles.includes(user?.role);
+  const canViewOutreachDashboard = canViewSales && (user?.role === 'super_admin' || (user?.accessPermissions?.get ? user.accessPermissions.get('outreach-dashboard')?.view : user?.accessPermissions?.['outreach-dashboard']?.view) === true);
   const [salesPermissions, setSalesPermissions] = useState(null);
   useEffect(() => {
     if (!canViewSales) return;
@@ -48,9 +50,19 @@ export default function AppLayout() {
       ...group,
       items:group.items
         .map(item=>item.slug==='linkedin-outreach'?{...item,label:'LinkedIn Prospect'}:item)
-        .filter(({slug})=>slug!== 'dashboard' && salesPermissions?.[slug]?.view)
+        .filter(({slug})=>!['dashboard','analytics'].includes(slug) && salesPermissions?.[slug]?.view)
     }))
     .filter(group=>group.items.length);
+  if (canViewOutreachDashboard) {
+    const outreachItem = { slug: 'outreach-dashboard', label: 'Outreach Dashboard', icon: MessagesSquare };
+    const outreachSection = visibleSalesSections.find((group) => group.label === 'Outreach & Communication');
+    if (outreachSection) {
+      outreachSection.items.unshift(outreachItem);
+    } else {
+      const sectionTemplate = salesSections.find((group) => group.label === 'Outreach & Communication');
+      if (sectionTemplate) visibleSalesSections.push({ ...sectionTemplate, items: [outreachItem] });
+    }
+  }
 
 
   function toggleDesktopSidebar() {
@@ -58,6 +70,10 @@ export default function AppLayout() {
       localStorage.setItem('trimurya_sidebar_open', String(!current));
       return !current;
     });
+  }
+
+  function toggleSidebarSection(section) {
+    setCollapsedSections((current) => ({ ...current, [section]: !current[section] }));
   }
 
   useEffect(() => {
@@ -126,9 +142,25 @@ export default function AppLayout() {
       sections[section].push(item);
       return sections;
     }, {});
+  if (salesPermissions?.dashboard?.view) {
+    navigationSections.Workspace = [
+      ...(navigationSections.Workspace || []),
+      { label: 'Sales Dashboard', path: '/sales/dashboard', icon: ChartColumn }
+    ];
+  }
   if(salesAdministrationItems.length){
     const combined=[...(navigationSections.Administration || []),...salesAdministrationItems];
     navigationSections.Administration=[...new Map(combined.map(item=>[item.path,item])).values()];
+  }
+  const sidebarSectionKeys = [
+    ...Object.keys(navigationSections).filter((section) => section !== 'Workspace'),
+    ...(canViewSales ? visibleSalesSections.map((group) => `sales:${group.label}`) : [])
+  ];
+  const allSectionsCollapsed = sidebarSectionKeys.length > 0 && sidebarSectionKeys.every((section) => collapsedSections[section]);
+
+  function toggleAllSidebarSections() {
+    const shouldCollapse = !allSectionsCollapsed;
+    setCollapsedSections(Object.fromEntries(sidebarSectionKeys.map((section) => [section, shouldCollapse])));
   }
 
   const sidebar = (
@@ -137,44 +169,55 @@ export default function AppLayout() {
       <div className="relative flex items-center justify-between gap-3 border-b border-white/10 px-4 py-4">
         <div className="min-w-0 flex-1">
           <div className="rounded-md border border-white/20 bg-white px-3 py-2.5 shadow-lg shadow-black/20"><BrandLogo linked/></div>
-          <p className="mt-2 px-1 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400">Project Management Office</p>
         </div>
         <button className="hidden rounded-md border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:border-white/20 hover:bg-white/10 hover:text-white lg:inline-flex" onClick={toggleDesktopSidebar} aria-label="Close sidebar" title="Close sidebar"><PanelLeftClose className="h-4 w-4" /></button>
       </div>
       <nav aria-label="Main navigation" className="sidebar-scrollbar relative min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4 pr-2">
-        {Object.entries(navigationSections).filter(([section])=>section!=='Administration').map(([section, items]) => <div key={section} className="pb-4 pt-1 first:pt-0">
-          <div className="mb-1.5 flex items-center justify-between px-3 pt-2">
-            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">{section}</p>
-            <span className="text-[10px] font-semibold tabular-nums text-slate-600">{items.length}</span>
-          </div>
-          <div className="space-y-1">{items.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              onClick={() => setOpen(false)}
-              className={({ isActive }) =>
-                `group relative flex items-center gap-3 overflow-hidden rounded-md border px-3 py-2.5 text-[13px] font-semibold transition duration-150 ${
-                  isActive ? 'border-blue-300/20 bg-gradient-to-r from-blue-500/25 to-indigo-500/15 text-white shadow-md shadow-blue-950/20' : 'border-transparent text-slate-300 hover:border-white/5 hover:bg-white/[0.06] hover:text-white'
-                }`
-              }
-            >
-              {({ isActive }) => <>
-                {isActive && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-sky-300" />}
-                <item.icon className={`h-[18px] w-[18px] shrink-0 transition-colors ${isActive ? 'text-sky-200' : 'text-slate-400 group-hover:text-slate-200'}`} />
+        <div className="flex justify-end pb-1">
+          <button type="button" onClick={toggleAllSidebarSections} aria-label={allSectionsCollapsed ? 'Expand all sidebar sections' : 'Collapse all sidebar sections'} className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-[10px] font-semibold text-slate-400 transition hover:bg-white/[0.06] hover:text-white">
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${allSectionsCollapsed ? 'rotate-180' : ''}`} />
+            {allSectionsCollapsed ? 'Expand all' : 'Collapse all'}
+          </button>
+        </div>
+        {Object.entries(navigationSections).filter(([section])=>section!=='Administration').map(([section, items]) => <div key={section} className={section === 'Workspace' ? 'pb-2' : 'pb-4 pt-1 first:pt-0'}>
+          {section !== 'Workspace' && <button type="button" onClick={() => toggleSidebarSection(section)} aria-expanded={!collapsedSections[section]} aria-controls={`sidebar-section-${section.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} className="mb-1.5 flex w-full items-center justify-between rounded px-3 pt-2 text-left hover:text-slate-200">
+            <span className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">{section}</span>
+            <span className="flex items-center gap-2"><span className="text-[10px] font-semibold tabular-nums text-slate-600">{items.length}</span><ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform ${collapsedSections[section] ? '-rotate-90' : ''}`} /></span>
+          </button>}
+          <div id={`sidebar-section-${section.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} hidden={section !== 'Workspace' && collapsedSections[section]} className="space-y-1">{items.map((item) => {
+            const key = `${item.href || item.path}${item.search || ''}`;
+            const matchesLocation = (isActive) => item.search
+                  ? pathname === item.path && new URLSearchParams(search).get('projectType') === new URLSearchParams(item.activeSearch || item.search).get('projectType')
+                  : isActive && !(item.path === '/projects' && search);
+            const className = (isActive) => `group relative flex items-center gap-3 overflow-hidden rounded-md border px-3 py-2.5 text-[13px] font-semibold transition duration-150 ${
+              matchesLocation(isActive) ? 'border-blue-300/20 bg-gradient-to-r from-blue-500/25 to-indigo-500/15 text-white shadow-md shadow-blue-950/20' : 'border-transparent text-slate-300 hover:border-white/5 hover:bg-white/[0.06] hover:text-white'
+            }`;
+            const content = (isActive) => <>
+                {matchesLocation(isActive) && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-sky-300" />}
+                <item.icon className={`h-[18px] w-[18px] shrink-0 transition-colors ${matchesLocation(isActive) ? 'text-sky-200' : 'text-slate-400 group-hover:text-slate-200'}`} />
                 <span className="truncate">{item.label}</span>
-              </>}
-            </NavLink>
-          ))}</div>
+              </>;
+            return item.href ? (
+              <a key={key} href={item.href} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)} className={className(false)}>{content(false)}</a>
+            ) : (
+              <NavLink
+                key={key}
+                to={`${item.path}${item.search || ''}`}
+                onClick={() => setOpen(false)}
+                className={({ isActive }) => className(isActive)}
+              >
+                {({ isActive }) => content(isActive)}
+              </NavLink>
+            );
+          })}</div>
         </div>)}
-        {canViewSales && visibleSalesSections.length>0 && <div className="mt-1 border-t border-white/10 pb-4 pt-3">
-          <div className="mb-2 flex items-center gap-2 px-3 pt-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,.7)]" />
-            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">Sales CRM</p>
-          </div>
+        {canViewSales && visibleSalesSections.length>0 && <div className="pb-4 pt-1">
           <div id="sales-navigation" className="space-y-3">
             {visibleSalesSections.map((group) => <div key={group.label}>
-              <p className="px-3 pb-1.5 pt-2 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">{group.label}</p>
-              <div className="space-y-1">{group.items.map(({ slug, label, icon: Icon }) => <div key={slug}>
+              <button type="button" onClick={() => toggleSidebarSection(`sales:${group.label}`)} aria-expanded={!collapsedSections[`sales:${group.label}`]} aria-controls={`sales-section-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} className="flex w-full items-center justify-between rounded px-3 pb-1.5 pt-2 text-left text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400 hover:text-slate-200">
+                {group.label}<ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition-transform ${collapsedSections[`sales:${group.label}`] ? '-rotate-90' : ''}`} />
+              </button>
+              <div id={`sales-section-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} hidden={collapsedSections[`sales:${group.label}`]} className="space-y-1">{group.items.map(({ slug, label, icon: Icon }) => <div key={slug}>
                 <NavLink to={slug==='permissions'?'/access-control':`/sales/${slug}`} onClick={() => setOpen(false)} className={({ isActive }) => `group relative flex items-start gap-2.5 rounded-md border px-3 py-2 text-[13px] font-medium transition ${isActive ? 'border-blue-300/20 bg-gradient-to-r from-blue-500/25 to-indigo-500/15 text-white shadow-md shadow-blue-950/20' : 'border-transparent text-slate-300 hover:border-white/5 hover:bg-white/[0.06] hover:text-white'}`}>
                   {({ isActive }) => <>
                     {isActive && <span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-sky-300" />}
@@ -199,20 +242,13 @@ export default function AppLayout() {
           </div>
         </div>}
         {navigationSections.Administration?.length>0&&<div className="border-t border-white/10 pb-3 pt-3">
-          <p className="px-3 pb-1.5 pt-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">Administration</p>
-          <div className="space-y-1">{navigationSections.Administration.map(item=><NavLink key={item.path} to={item.path} onClick={()=>setOpen(false)} className={({isActive})=>`group relative flex items-center gap-3 rounded-md border px-3 py-2.5 text-[13px] font-semibold transition ${isActive?'border-blue-300/20 bg-gradient-to-r from-blue-500/25 to-indigo-500/15 text-white shadow-md shadow-blue-950/20':'border-transparent text-slate-300 hover:border-white/5 hover:bg-white/[0.06] hover:text-white'}`}>{({isActive})=><>{isActive&&<span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-sky-300"/>}<item.icon className={`h-[18px] w-[18px] ${isActive?'text-sky-200':'text-slate-400 group-hover:text-slate-200'}`}/>{item.label}</>}</NavLink>)}</div>
+          <button type="button" onClick={() => toggleSidebarSection('Administration')} aria-expanded={!collapsedSections.Administration} aria-controls="administration-navigation" className="flex w-full items-center justify-between rounded px-3 pb-1.5 pt-1 text-left hover:text-slate-200">
+            <span className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-400">Administration</span>
+            <span className="flex items-center gap-2"><span className="text-[10px] font-semibold tabular-nums text-slate-600">{navigationSections.Administration.length}</span><ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform ${collapsedSections.Administration ? '-rotate-90' : ''}`} /></span>
+          </button>
+          <div id="administration-navigation" hidden={collapsedSections.Administration} className="space-y-1">{navigationSections.Administration.map(item=><NavLink key={item.path} to={item.path} onClick={()=>setOpen(false)} className={({isActive})=>`group relative flex items-center gap-3 rounded-md border px-3 py-2.5 text-[13px] font-semibold transition ${isActive?'border-blue-300/20 bg-gradient-to-r from-blue-500/25 to-indigo-500/15 text-white shadow-md shadow-blue-950/20':'border-transparent text-slate-300 hover:border-white/5 hover:bg-white/[0.06] hover:text-white'}`}>{({isActive})=><>{isActive&&<span className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-sky-300"/>}<item.icon className={`h-[18px] w-[18px] ${isActive?'text-sky-200':'text-slate-400 group-hover:text-slate-200'}`}/>{item.label}</>}</NavLink>)}</div>
         </div>}
       </nav>
-      <div className="relative border-t border-white/10 bg-black/10 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-3 rounded-md border border-white/[0.06] bg-white/[0.04] p-2.5">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-gradient-to-br from-sky-400 to-blue-700 text-sm font-black text-white shadow-md shadow-blue-950/30">{(user?.name || 'U').split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-xs font-bold text-white">{user?.name || 'User'}</span>
-            <span className="mt-0.5 block truncate text-[10px] font-medium capitalize text-slate-400">{user?.role?.replace('_', ' ') || 'Team member'}</span>
-          </span>
-          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 ring-4 ring-emerald-400/10" title="Signed in" />
-        </div>
-      </div>
     </aside>
   );
 

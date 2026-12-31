@@ -1,9 +1,13 @@
-import { Activity, Briefcase, Building2, CircleDollarSign, ClipboardList, ExternalLink, KeyRound, LayoutDashboard, Settings, ShieldCheck, UserCheck, Users, WalletCards } from 'lucide-react';
+import { Activity, AudioLines, Briefcase, Building2, CircleDollarSign, ClipboardList, ExternalLink, KeyRound, LayoutDashboard, Mail, MessageCircle, Mic, Settings, ShieldCheck, UserCheck, Users, WalletCards } from 'lucide-react';
 import { availabilityOptions, EXPERIENCE_OPTIONS, LANGUAGE_OPTIONS, PROJECT_TYPE_OPTIONS } from './formOptions.js';
 
 export const navItems = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, section: 'Workspace', roles: ['super_admin', 'admin', 'employee', 'vendor', 'freelancer', 'candidate'] },
   { label: 'Projects', path: '/projects', icon: Briefcase, section: 'Operations', roles: ['super_admin', 'admin', 'employee', 'vendor', 'freelancer', 'candidate'] },
+  { label: 'Transcription', href: 'https://transcriber.trimuryacorporation.in/login', icon: AudioLines, section: 'Data Collection', roles: ['super_admin', 'admin', 'employee', 'vendor', 'freelancer', 'candidate'] },
+  { label: 'Voice Data Collection', href: 'https://trt.trimuryacorporation.in', icon: Mic, section: 'Data Collection', roles: ['super_admin', 'admin', 'employee', 'vendor', 'freelancer', 'candidate'] },
+  { label: 'Bulk Email', href: 'https://bulkemail.trimuryacorporation.in/', icon: Mail, section: 'Business Operations', roles: ['super_admin', 'admin', 'employee', 'vendor', 'freelancer', 'candidate'] },
+  { label: 'Bulk WhatsApp', href: 'https://bulkwhatsapp.trimuryacorporation.in/', icon: MessageCircle, section: 'Business Operations', roles: ['super_admin', 'admin', 'employee', 'vendor', 'freelancer', 'candidate'] },
   { label: 'Tasks', path: '/tasks', icon: ClipboardList, section: 'Operations', roles: ['super_admin', 'admin', 'employee'] },
   { label: 'Allocation', path: '/allocation', icon: ClipboardList, section: 'Operations', roles: ['super_admin', 'admin', 'employee'] },
   { label: 'Clients', path: '/clients', icon: Building2, section: 'People', roles: ['super_admin', 'admin'] },
