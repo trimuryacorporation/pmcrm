@@ -7,6 +7,52 @@ export function normalizeAccessPermissions(value) {
   return value && typeof value.entries === 'function' ? Object.fromEntries(value.entries()) : value;
 }
 
+export function onboardingAccessPermissions() {
+  const viewOnly = (...keys) => Object.fromEntries(keys.map((key) => [key, {
+    view: true,
+    create: false,
+    edit: false,
+    delete: false
+  }]));
+  const denied = (...keys) => Object.fromEntries(keys.map((key) => [key, {
+    view: false,
+    create: false,
+    edit: false,
+    delete: false
+  }]));
+  return {
+    ...viewOnly('projects', 'tasks', 'allocation'),
+    ...denied(
+      'dashboard-full',
+      'dashboard-projects',
+      'dashboard-monthly-analytics',
+      'dashboard-project-status',
+      'dashboard-recent-activity',
+      'dashboard-upcoming-deadlines',
+      'dashboard-card-total-projects',
+      'dashboard-card-live-projects',
+      'dashboard-card-completed-projects',
+      'dashboard-card-pending-projects',
+      'dashboard-card-candidates',
+      'dashboard-card-vendors',
+      'dashboard-card-freelancers',
+      'dashboard-card-employees',
+      'outreach-dashboard',
+      'project-applications',
+      'password-setup-status',
+      'employee-activity-report',
+      'portal-directory',
+      'clients',
+      'candidates',
+      'vendors',
+      'freelancers',
+      'employees',
+      'payments',
+      'sales'
+    )
+  };
+}
+
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },

@@ -28,6 +28,7 @@ export default function ModulePage({ module }) {
   const [searchParams] = useSearchParams();
   const languageFilter = searchParams.get('language');
   const statusFilter = searchParams.get('status');
+  const projectTypeFilter = module === 'projects' ? searchParams.get('projectType') : null;
   const effectiveStatus = status || statusFilter || '';
   const directoryModule = ['candidates', 'vendors', 'freelancers'].includes(module);
   const paginatedModule = ['candidates', 'vendors', 'freelancers', 'employees'].includes(module);
@@ -50,6 +51,7 @@ export default function ModulePage({ module }) {
   async function load() {
     const data = await endpoints.list(config.endpoint, {
       ...(languageFilter ? { language: languageFilter } : {}),
+      ...(projectTypeFilter ? { projectType: projectTypeFilter } : {}),
       ...(search.trim() ? { q: search.trim() } : {}),
       ...(effectiveStatus ? { status: effectiveStatus } : {}),
       page,
@@ -74,11 +76,11 @@ export default function ModulePage({ module }) {
   useEffect(() => {
     setRows(null);
     load();
-  }, [module, languageFilter, search, effectiveStatus, page]);
+  }, [module, languageFilter, projectTypeFilter, search, effectiveStatus, page]);
 
   useEffect(() => {
     setPage(1);
-  }, [module, languageFilter, search, effectiveStatus]);
+  }, [module, languageFilter, projectTypeFilter, search, effectiveStatus]);
 
   function csvCell(value) {
     const text = Array.isArray(value)
@@ -92,6 +94,7 @@ export default function ModulePage({ module }) {
     try {
       const query = {
         ...(languageFilter ? { language: languageFilter } : {}),
+        ...(projectTypeFilter ? { projectType: projectTypeFilter } : {}),
         ...(search.trim() ? { q: search.trim() } : {}),
         ...(effectiveStatus ? { status: effectiveStatus } : {}),
         limit: 100
@@ -248,7 +251,7 @@ export default function ModulePage({ module }) {
           </div>
         }
       >
-        {languageFilter ? <span>Showing {config.title.toLowerCase()} for <strong>{languageFilter}</strong>. <Link className="font-semibold text-indigo-600 hover:text-indigo-700" to={`/${module}`}>Clear filter</Link></span> : `Manage ${config.title.toLowerCase()} with validation, responsive tables, profile pages, and role-protected API access.`}
+        {projectTypeFilter ? <span>Showing projects for <strong>{projectTypeFilter.split(',').join(' and ')}</strong>. <Link className="font-semibold text-indigo-600 hover:text-indigo-700" to={`/${module}`}>Clear filter</Link></span> : languageFilter ? <span>Showing {config.title.toLowerCase()} for <strong>{languageFilter}</strong>. <Link className="font-semibold text-indigo-600 hover:text-indigo-700" to={`/${module}`}>Clear filter</Link></span> : `Manage ${config.title.toLowerCase()} with validation, responsive tables, profile pages, and role-protected API access.`}
       </PageHeader>
       {directoryModule && <div className="card mb-5 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_13rem] xl:items-center">
         <div className="relative min-w-0 sm:col-span-2 xl:col-span-1">

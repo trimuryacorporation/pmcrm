@@ -48,7 +48,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
 
-              <Route path="/dashboard" element={<Dashboard />} />
+              <Route element={<ProtectedRoute permission="dashboard-full" roles={['super_admin', 'admin', 'employee', 'vendor', 'freelancer', 'candidate']} />}>
+                <Route path="/dashboard" element={<Dashboard />} />
+              </Route>
               <Route path="/sales" element={<Navigate to="/dashboard" replace />} />
               <Route element={<ProtectedRoute roles={salesRoles} />}>
                 <Route path="/sales/:page" element={<Sales />} />

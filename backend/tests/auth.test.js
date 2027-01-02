@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { onboardingAccessPermissions } from '../src/models/User.js';
 import { getValidSessionExpiry } from '../src/utils/userSessions.js';
+
+test('new onboarding accounts receive only Operations view access', () => {
+  const permissions = onboardingAccessPermissions();
+  assert.equal(permissions.projects.view, true);
+  assert.equal(permissions.tasks.view, true);
+  assert.equal(permissions.allocation.view, true);
+  assert.equal(permissions.projects.create, false);
+  assert.equal(permissions.tasks.create, false);
+  assert.equal(permissions.allocation.create, false);
+  assert.equal(permissions['dashboard-full'].view, false);
+  assert.equal(permissions.clients.view, false);
+  assert.equal(permissions.payments.view, false);
+  assert.equal(permissions.sales.view, false);
+});
 
 test('multiple session tokens are independently accepted until their own expiry', () => {
   const now = Date.now();

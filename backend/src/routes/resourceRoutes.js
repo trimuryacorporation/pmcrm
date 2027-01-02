@@ -152,6 +152,7 @@ function routerFor(resource, controller, rules = [], access = {}) {
 export const projectRoutes = routerFor('projects',
   createCrudController(Project, {
     populate: 'projectManager employees vendors freelancers candidates',
+    filterFields: ['projectType'],
     searchFields: ['name', 'code', 'clientName'],
     searchFieldsForUser: (user) => adminRoles.includes(user.role) ? ['name', 'code', 'clientName'] : ['name', 'code'],
     transformRead: hideAdminOnlyFields(['clientName', 'clientRate']),
@@ -166,6 +167,7 @@ export const projectRoutes = routerFor('projects',
   [body('name').notEmpty(), body('code').notEmpty(), body('clientName').notEmpty()],
   { readRoles: ['super_admin', 'admin', 'employee', 'vendor', 'freelancer', 'candidate'] }
 );
+
 projectRoutes.post('/:id/applications', authorize('candidate', 'employee', 'vendor', 'freelancer'), applicationRules, validate, submitProjectApplication);
 projectRoutes.get('/:id/applications/mine', authorize('candidate', 'employee', 'vendor', 'freelancer'), getMyProjectApplication);
 projectRoutes.get('/:id/applications', authorizeResource('project-applications', 'view', ...adminRoles), listProjectApplications);

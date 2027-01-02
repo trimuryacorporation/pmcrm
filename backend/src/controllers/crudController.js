@@ -34,6 +34,10 @@ export function createCrudController(Model, options = {}) {
           filter.status = statuses.length > 1 ? { $in: statuses } : statuses[0];
         }
         if (language && options.languageField) filter[options.languageField] = language;
+        if (options.filterFields?.includes('projectType') && req.query.projectType) {
+          const projectTypes = String(req.query.projectType).split(',').map((value) => value.trim()).filter(Boolean);
+          if (projectTypes.length) filter.projectType = projectTypes.length > 1 ? { $in: projectTypes } : projectTypes[0];
+        }
         if (q && allowedSearchFields.length) {
           const search = { $regex: escapeRegex(q.trim()), $options: 'i' };
           filter.$or = allowedSearchFields.map((field) => ({ [field]: search }));

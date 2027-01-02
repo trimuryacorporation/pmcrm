@@ -104,6 +104,33 @@ export default function AccessControl() {
     } catch (error) { toast.error(error.message); } finally { setBusy(false); }
   }
 
+  function setAllPermissions(enabled) {
+    setPermissions(current => ({
+      ...current,
+      ...Object.fromEntries(permissionModules.map(([key]) => [
+        key,
+        Object.fromEntries(moduleActions(key).map(action => [action, enabled]))
+      ]))
+    }));
+  }
+
+  function setAllModulesForAction(action, enabled) {
+    setPermissions(current => ({
+      ...current,
+      ...Object.fromEntries(permissionModules.map(([key]) => [
+        key,
+        moduleActions(key).includes(action)
+          ? { ...current[key], [action]: enabled }
+          : { ...current[key] }
+      ]))
+    }));
+  }
+
+  function isActionEnabledForAllModules(action) {
+    const eligible = permissionModules.filter(([key]) => moduleActions(key).includes(action));
+    return eligible.length > 0 && eligible.every(([key]) => Boolean(permissions[key]?.[action]));
+  }
+
   if (!users) return <Loading label="Loading access control..." />;
   return <>
     <PageHeader title="Roles & Permissions">Manage CRM and Sales access, roles, and user permissions in one place.</PageHeader>
@@ -159,7 +186,7 @@ export default function AccessControl() {
     </section>
 
     {editing && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h2 className="text-lg font-bold text-slate-950">Change access role</h2><p className="mt-1 text-sm text-slate-600">{editing.name} will immediately receive the access defined for the selected role.</p><label className="mt-5 block"><span className="mb-1 block text-sm font-semibold text-slate-700">Role</span><select className="input" value={newRole} onChange={(event) => setNewRole(event.target.value)}>{roles.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><div className="mt-6 flex justify-end gap-3"><button className="btn-secondary" disabled={busy} onClick={() => setEditing(null)}>Cancel</button><button className="btn-primary" disabled={busy} onClick={saveRole}>{busy ? 'Saving...' : 'Save access'}</button></div></div></div>}
-    {permissionUser && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"><div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl"><div className="border-b border-slate-200 p-6"><h2 className="text-lg font-bold text-slate-950">Module permissions</h2><p className="mt-1 text-sm text-slate-600">{permissionUser.name}: select exactly what they can do. Sales access applies only to their own records.</p><div className="mt-3 flex flex-wrap gap-2">{[true,false].map(enabled=><button key={String(enabled)} type="button" className="btn-secondary text-xs" onClick={()=>setPermissions(current=>({...current,...Object.fromEntries(['sales',...salesAccessModules.map(module=>module.key)].map(key=>[key,Object.fromEntries(actions.map(action=>[action,enabled]))]))}))}>{enabled?'Enable all Sales modules':'Disable all Sales modules'}</button>)}</div></div><div className="overflow-auto p-6"><table className="min-w-full text-sm"><thead><tr><th className="pb-3 text-left text-slate-600">Module</th>{actions.map((action) => <th key={action} className="px-3 pb-3 text-center capitalize text-slate-600">{action}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{permissionModules.map(([key,label],index)=>{
+    {permissionUser && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"><div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl"><div className="border-b border-slate-200 p-6"><h2 className="text-lg font-bold text-slate-950">Module permissions</h2><p className="mt-1 text-sm text-slate-600">{permissionUser.name}: select exactly what they can do. Sales access applies only to their own records.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" className="btn-primary text-xs" onClick={()=>setAllPermissions(true)}>Enable all modules</button><button type="button" className="btn-secondary text-xs" onClick={()=>setAllPermissions(false)}>Disable all modules</button><span className="mx-1 hidden h-7 w-px bg-slate-200 sm:block" /><button type="button" className="btn-secondary text-xs" onClick={()=>setPermissions(current=>({...current,...Object.fromEntries(['sales',...salesAccessModules.map(module=>module.key)].map(key=>[key,Object.fromEntries(actions.map(action=>[action,true]))]))}))}>Enable all Sales modules</button><button type="button" className="btn-secondary text-xs" onClick={()=>setPermissions(current=>({...current,...Object.fromEntries(['sales',...salesAccessModules.map(module=>module.key)].map(key=>[key,Object.fromEntries(actions.map(action=>[action,false]))]))}))}>Disable all Sales modules</button></div></div><div className="overflow-auto p-6"><table className="min-w-full text-sm"><thead><tr><th className="pb-3 text-left text-slate-600">Module</th>{actions.map((action) => <th key={action} className="px-3 pb-3 text-center capitalize text-slate-600"><span className="block">{action}</span><label className="mt-1 inline-flex items-center justify-center gap-1 text-[10px] font-normal normal-case text-slate-500" title={`Enable or disable ${action} for all eligible modules`}><input aria-label={`Toggle ${action} for all eligible modules`} type="checkbox" className="h-3.5 w-3.5 accent-indigo-600" checked={isActionEnabledForAllModules(action)} onChange={(event)=>setAllModulesForAction(action,event.target.checked)} /><span>All</span></label></th>)}</tr></thead><tbody className="divide-y divide-slate-100">{permissionModules.map(([key,label],index)=>{
 const group=groupFor(key),previous=groupFor(permissionModules[index-1]?.[0]);
 return <Fragment key={key}>
 {group&&group!==previous&&<tr className="bg-indigo-50"><td colSpan={actions.length+1} className="px-3 py-2 text-xs font-bold uppercase tracking-wide text-indigo-700">{group}</td></tr>}

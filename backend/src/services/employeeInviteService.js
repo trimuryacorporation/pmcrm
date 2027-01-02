@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { getCommunicationConfig } from '../config/communications.js';
-import User from '../models/User.js';
+import User, { onboardingAccessPermissions } from '../models/User.js';
 import { createEmailClient } from './emailClient.js';
 
 function frontendUrl() {
@@ -41,6 +41,7 @@ export async function invitePerson(person, role) {
         password: temporaryPassword,
         role,
         [profile.link]: person._id,
+        accessPermissions: onboardingAccessPermissions(),
         passwordSetupToken,
         passwordSetupExpires: new Date(Date.now() + 24 * 60 * 60 * 1000)
       });
